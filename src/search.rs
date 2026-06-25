@@ -81,6 +81,11 @@ pub async fn search(
                 .or(ai_title)
                 .unwrap_or_else(|| summary.clone());
 
+            let resume_command = format!(
+                "cd {} && claude --resume {session_id}",
+                crate::project_path::shorten_home_path(&project_path)
+            );
+
             results.push(SearchResult {
                 session_id: session_id.clone(),
                 project_path,
@@ -88,7 +93,7 @@ pub async fn search(
                 snippet,
                 modified,
                 message_count,
-                resume_command: format!("claude --resume {session_id}"),
+                resume_command,
             });
         }
     }
