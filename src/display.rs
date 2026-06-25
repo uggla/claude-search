@@ -31,8 +31,10 @@ pub fn print_results(results: &[SearchResult], query: &str) {
         println!("{meta}");
 
         if !r.snippet.is_empty() {
-            let snippet = render_snippet(&r.snippet);
-            println!("     {snippet}");
+            let clean = r.snippet.replace('\n', " ");
+            for line in split_snippet(&clean, 80) {
+                println!("     {}", render_snippet(&line));
+            }
         }
 
         println!("     {}", format!("> {}", r.resume_command).cyan());
@@ -43,6 +45,53 @@ pub fn print_results(results: &[SearchResult], query: &str) {
 pub fn print_results_json(results: &[SearchResult]) {
     let json = serde_json::to_string_pretty(results).unwrap_or_else(|_| "[]".to_string());
     println!("{json}");
+}
+
+fn split_snippet(snippet: &str, max_width: usize) -> Vec<String> {
+    let plain: String = snippet.replace("<mark>", "").replace("</mark>", "");
+    if plain.len() <= max_width {
+        return vec![snippet.to_string()];
+    }
+
+    let mid = plain.len() / 2;
+    let break_pos = plain[..mid]
+        .rfind(' ')
+        .unwrap_or(mid);
+
+    let mut char_count = 0;
+    let mut split_byte = 0;
+    let mut in_tag = false;
+    for (i, c) in snippet.char_indices() {
+        if snippet[i..].starts_with("<mark>") {
+            in_tag = true;
+        }
+        if snippet[i..].starts_with("</mark>") {
+            in_tag = true;
+        }
+        if !in_tag {
+            if char_count == break_pos {
+                split_byte = i;
+                break;
+            }
+            char_count += 1;
+        }
+        if c == '>' && in_tag {
+            in_tag = false;
+        }
+    }
+
+    if split_byte == 0 {
+        return vec![snippet.to_string()];
+    }
+
+    let first = snippet[..split_byte].trim_end().to_string();
+    let second = snippet[split_byte..].trim_start().to_string();
+
+    if second.is_empty() {
+        vec![first]
+    } else {
+        vec![first, second]
+    }
 }
 
 fn render_snippet(snippet: &str) -> String {

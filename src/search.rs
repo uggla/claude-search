@@ -20,23 +20,24 @@ pub async fn search(
 
     let base_query = if project_filter.is_some() {
         "SELECT search_map.session_id,
-                snippet(search_fts, 1, '<mark>', '</mark>', '...', 40) as snippet,
+                snippet(search_fts, 1, '<mark>', '</mark>', '...', 80) as snippet,
                 search_map.folder
          FROM search_fts
          JOIN search_map ON search_fts.rowid = search_map.rowid
          JOIN session_cache ON session_cache.session_id = search_map.session_id
          WHERE search_fts MATCH ?
            AND session_cache.project_path LIKE ?
-         ORDER BY rank
+         ORDER BY session_cache.modified ASC
          LIMIT ?"
     } else {
         "SELECT search_map.session_id,
-                snippet(search_fts, 1, '<mark>', '</mark>', '...', 40) as snippet,
+                snippet(search_fts, 1, '<mark>', '</mark>', '...', 80) as snippet,
                 search_map.folder
          FROM search_fts
          JOIN search_map ON search_fts.rowid = search_map.rowid
+         JOIN session_cache ON session_cache.session_id = search_map.session_id
          WHERE search_fts MATCH ?
-         ORDER BY rank
+         ORDER BY session_cache.modified ASC
          LIMIT ?"
     };
 
