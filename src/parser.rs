@@ -160,3 +160,200 @@ fn extract_scheduled_task_name(text: &str) -> Option<String> {
     let end = text[start..].find('"')? + start;
     Some(text[start..end].to_string())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    fn write_jsonl(dir: &Path, name: &str, lines: &[&str]) -> std::path::PathBuf {
+        let file = dir.join(format!("{name}.jsonl"));
+        let mut f = fs::File::create(&file).unwrap();
+        for line in lines {
+            writeln!(f, "{line}").unwrap();
+        }
+        file
+    }
+
+    #[test]
+    fn parse_basic_session() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = write_jsonl(
+            dir.path(),
+            "abc-123",
+            &[
+                r#"{"type":"user","message":{"role":"user","content":"hello world"},"cwd":"/tmp/proj"}"#,
+                r#"{"type":"assistant","message":{"role":"assistant","content":"hi there"}}"#,
+            ],
+        );
+        let record = parse_session_file(&file, "folder", "/fallback").unwrap();
+        assert_eq!(record.session_id, "abc-123");
+        assert_eq!(record.summary, "hello world");
+        assert_eq!(record.message_count, 2);
+        assert_eq!(record.project_path, "/tmp/proj");
+        assert!(record.text_content.contains("hello world"));
+        assert!(record.text_content.contains("hi there"));
+    }
+
+    #[test]
+    fn parse_extracts_titles() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = write_jsonl(
+            dir.path(),
+            "sess-1",
+            &[
+                r#"{"type":"user","message":{"role":"user","content":"test"}}"#,
+                r#"{"type":"assistant","message":{"role":"assistant","content":"ok"}}"#,
+                r#"{"type":"ai-title","aiTitle":"My AI Title"}"#,
+                r#"{"type":"custom-title","customTitle":"My Custom Title"}"#,
+            ],
+        );
+        let record = parse_session_file(&file, "folder", "/fallback").unwrap();
+        assert_eq!(record.ai_title.as_deref(), Some("My AI Title"));
+        assert_eq!(record.custom_title.as_deref(), Some("My Custom Title"));
+    }
+
+    #[test]
+    fn parse_skips_meta_messages_for_summary() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = write_jsonl(
+            dir.path(),
+            "sess-2",
+            &[
+                r#"{"type":"user","message":{"role":"user","content":"<bash-input>ls</bash-input>"}}"#,
+                r#"{"type":"user","message":{"role":"user","content":"real question here"}}"#,
+                r#"{"type":"assistant","message":{"role":"assistant","content":"answer"}}"#,
+            ],
+        );
+        let record = parse_session_file(&file, "folder", "/fallback").unwrap();
+        assert_eq!(record.summary, "real question here");
+    }
+
+    #[test]
+    fn parse_returns_none_for_empty_session() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = write_jsonl(
+            dir.path(),
+            "empty",
+            &[r#"{"type":"mode","mode":"normal"}"#],
+        );
+        assert!(parse_session_file(&file, "folder", "/fallback").is_none());
+    }
+
+    #[test]
+    fn parse_returns_none_for_no_messages() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = write_jsonl(
+            dir.path(),
+            "no-msg",
+            &[
+                r#"{"type":"mode","mode":"normal"}"#,
+                r#"{"type":"ai-title","aiTitle":"Some Title"}"#,
+            ],
+        );
+        assert!(parse_session_file(&file, "folder", "/fallback").is_none());
+    }
+
+    #[test]
+    fn parse_truncates_summary_at_120_chars() {
+        let dir = tempfile::tempdir().unwrap();
+        let long_msg = "a".repeat(200);
+        let line = format!(
+            r#"{{"type":"user","message":{{"role":"user","content":"{long_msg}"}}}}"#
+        );
+        let file = write_jsonl(dir.path(), "long", &[&line]);
+        let record = parse_session_file(&file, "folder", "/fallback").unwrap();
+        assert_eq!(record.summary.len(), 120);
+    }
+
+    #[test]
+    fn parse_uses_fallback_project_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = write_jsonl(
+            dir.path(),
+            "no-cwd",
+            &[
+                r#"{"type":"user","message":{"role":"user","content":"hi"}}"#,
+                r#"{"type":"assistant","message":{"role":"assistant","content":"ok"}}"#,
+            ],
+        );
+        let record = parse_session_file(&file, "folder", "/my/fallback").unwrap();
+        assert_eq!(record.project_path, "/my/fallback");
+    }
+
+    #[test]
+    fn parse_handles_content_array_format() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = write_jsonl(
+            dir.path(),
+            "arr-fmt",
+            &[
+                r#"{"type":"user","message":{"role":"user","content":[{"text":"array content"}]}}"#,
+                r#"{"type":"assistant","message":{"role":"assistant","content":"ok"}}"#,
+            ],
+        );
+        let record = parse_session_file(&file, "folder", "/fallback").unwrap();
+        assert_eq!(record.summary, "array content");
+    }
+
+    #[test]
+    fn parse_scheduled_task() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = write_jsonl(
+            dir.path(),
+            "sched",
+            &[
+                r#"{"type":"user","message":{"role":"user","content":"<scheduled-task name=\"my-task\">do stuff</scheduled-task>"}}"#,
+                r#"{"type":"assistant","message":{"role":"assistant","content":"done"}}"#,
+            ],
+        );
+        let record = parse_session_file(&file, "folder", "/fallback").unwrap();
+        assert_eq!(record.summary, "Scheduled: my-task");
+    }
+
+    #[test]
+    fn extract_message_text_string_content() {
+        let entry: serde_json::Value =
+            serde_json::from_str(r#"{"message":{"content":"hello"}}"#).unwrap();
+        assert_eq!(extract_message_text(&entry), Some("hello".to_string()));
+    }
+
+    #[test]
+    fn extract_message_text_array_content() {
+        let entry: serde_json::Value =
+            serde_json::from_str(r#"{"message":{"content":[{"text":"from array"}]}}"#).unwrap();
+        assert_eq!(
+            extract_message_text(&entry),
+            Some("from array".to_string())
+        );
+    }
+
+    #[test]
+    fn extract_message_text_raw_string() {
+        let entry: serde_json::Value =
+            serde_json::from_str(r#"{"message":"raw string"}"#).unwrap();
+        assert_eq!(
+            extract_message_text(&entry),
+            Some("raw string".to_string())
+        );
+    }
+
+    #[test]
+    fn extract_message_text_no_message() {
+        let entry: serde_json::Value = serde_json::from_str(r#"{"type":"mode"}"#).unwrap();
+        assert_eq!(extract_message_text(&entry), None);
+    }
+
+    #[test]
+    fn extract_scheduled_task_name_found() {
+        assert_eq!(
+            extract_scheduled_task_name(r#"<scheduled-task name="check-ci">run</scheduled-task>"#),
+            Some("check-ci".to_string())
+        );
+    }
+
+    #[test]
+    fn extract_scheduled_task_name_not_found() {
+        assert_eq!(extract_scheduled_task_name("just some text"), None);
+    }
+}
