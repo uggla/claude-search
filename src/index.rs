@@ -200,10 +200,10 @@ async fn refresh_folder(
             })
             .unwrap_or_default();
 
-        if let Some(cached_modified) = cached_map.get(&session_id) {
-            if cached_modified == &file_modified {
-                continue;
-            }
+        if let Some(cached_modified) = cached_map.get(&session_id)
+            && cached_modified == &file_modified
+        {
+            continue;
         }
 
         if let Some(record) = parse_session_file(path, folder_name, project_path) {
@@ -212,7 +212,7 @@ async fn refresh_folder(
         }
     }
 
-    for (session_id, _) in &cached_map {
+    for session_id in cached_map.keys() {
         if !seen.contains(session_id) {
             delete_session(pool, session_id).await?;
         }
@@ -312,16 +312,16 @@ fn max_mtime_in_folder(folder: &Path) -> f64 {
     let mut max = 0.0f64;
     if let Ok(entries) = fs::read_dir(folder) {
         for entry in entries.flatten() {
-            if let Ok(meta) = entry.metadata() {
-                if let Ok(mtime) = meta.modified() {
-                    let ms = mtime
-                        .duration_since(UNIX_EPOCH)
-                        .unwrap_or_default()
-                        .as_secs_f64()
-                        * 1000.0;
-                    if ms > max {
-                        max = ms;
-                    }
+            if let Ok(meta) = entry.metadata()
+                && let Ok(mtime) = meta.modified()
+            {
+                let ms = mtime
+                    .duration_since(UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_secs_f64()
+                    * 1000.0;
+                if ms > max {
+                    max = ms;
                 }
             }
         }

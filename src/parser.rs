@@ -35,16 +35,16 @@ pub fn parse_session_file(
 
         let entry_type = entry.get("type").and_then(|v| v.as_str()).unwrap_or("");
 
-        if entry_type == "custom-title" {
-            if let Some(t) = entry.get("customTitle").and_then(|v| v.as_str()) {
-                custom_title = Some(t.to_string());
-            }
+        if entry_type == "custom-title"
+            && let Some(t) = entry.get("customTitle").and_then(|v| v.as_str())
+        {
+            custom_title = Some(t.to_string());
         }
 
-        if entry_type == "ai-title" {
-            if let Some(t) = entry.get("aiTitle").and_then(|v| v.as_str()) {
-                ai_title = Some(t.to_string());
-            }
+        if entry_type == "ai-title"
+            && let Some(t) = entry.get("aiTitle").and_then(|v| v.as_str())
+        {
+            ai_title = Some(t.to_string());
         }
 
         let is_user = entry_type == "user"
@@ -58,44 +58,43 @@ pub fn parse_session_file(
             message_count += 1;
         }
 
-        if project_path.is_none() {
-            if let Some(cwd) = entry.get("cwd").and_then(|v| v.as_str()) {
-                project_path = Some(resolve_worktree_path(cwd));
-            }
+        if project_path.is_none()
+            && let Some(cwd) = entry.get("cwd").and_then(|v| v.as_str())
+        {
+            project_path = Some(resolve_worktree_path(cwd));
         }
 
         let text = extract_message_text(&entry);
 
-        if summary.is_empty() && is_user {
-            if let Some(ref t) = text {
-                if !t.contains("<bash-input>")
-                    && !t.contains("<bash-stdout>")
-                    && !t.contains("<local-command-caveat>")
-                {
-                    if let Some(task_name) = extract_scheduled_task_name(t) {
-                        summary = format!("Scheduled: {task_name}");
-                    } else {
-                        let end = t
-                            .char_indices()
-                            .nth(MAX_SUMMARY_LEN)
-                            .map(|(i, _)| i)
-                            .unwrap_or(t.len());
-                        summary = t[..end].to_string();
-                    }
-                }
+        if summary.is_empty()
+            && is_user
+            && let Some(ref t) = text
+            && !t.contains("<bash-input>")
+            && !t.contains("<bash-stdout>")
+            && !t.contains("<local-command-caveat>")
+        {
+            if let Some(task_name) = extract_scheduled_task_name(t) {
+                summary = format!("Scheduled: {task_name}");
+            } else {
+                let end = t
+                    .char_indices()
+                    .nth(MAX_SUMMARY_LEN)
+                    .map(|(i, _)| i)
+                    .unwrap_or(t.len());
+                summary = t[..end].to_string();
             }
         }
 
-        if let Some(ref t) = text {
-            if text_content.len() < MAX_TEXT_CONTENT {
-                let end = t
-                    .char_indices()
-                    .nth(MAX_SLICE_PER_MSG)
-                    .map(|(i, _)| i)
-                    .unwrap_or(t.len());
-                text_content.push_str(&t[..end]);
-                text_content.push('\n');
-            }
+        if let Some(ref t) = text
+            && text_content.len() < MAX_TEXT_CONTENT
+        {
+            let end = t
+                .char_indices()
+                .nth(MAX_SLICE_PER_MSG)
+                .map(|(i, _)| i)
+                .unwrap_or(t.len());
+            text_content.push_str(&t[..end]);
+            text_content.push('\n');
         }
     }
 
@@ -146,12 +145,11 @@ fn extract_message_text(entry: &serde_json::Value) -> Option<String> {
     if let Some(s) = content.as_str() {
         return Some(s.to_string());
     }
-    if let Some(arr) = content.as_array() {
-        if let Some(first) = arr.first() {
-            if let Some(t) = first.get("text").and_then(|v| v.as_str()) {
-                return Some(t.to_string());
-            }
-        }
+    if let Some(arr) = content.as_array()
+        && let Some(first) = arr.first()
+        && let Some(t) = first.get("text").and_then(|v| v.as_str())
+    {
+        return Some(t.to_string());
     }
     None
 }

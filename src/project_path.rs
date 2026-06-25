@@ -1,6 +1,7 @@
 use std::fs;
 use std::path::Path;
 
+#[allow(dead_code)]
 pub fn encode_project_path(project_path: &str) -> String {
     let sanitized: String = project_path
         .chars()
@@ -15,10 +16,10 @@ pub fn encode_project_path(project_path: &str) -> String {
     for c in project_path.chars() {
         h = h.wrapping_shl(5).wrapping_sub(h).wrapping_add(c as i32);
     }
-    let hash_str = format!("{}", radix_fmt(h.unsigned_abs()));
-    format!("{}-{}", &sanitized[..200], hash_str)
+    format!("{}-{}", &sanitized[..200], radix_fmt(h.unsigned_abs()))
 }
 
+#[allow(dead_code)]
 fn radix_fmt(mut n: u32) -> String {
     if n == 0 {
         return "0".to_string();
@@ -60,10 +61,10 @@ pub fn extract_cwd_from_jsonl(file_path: &Path) -> Option<String> {
         if line.is_empty() {
             continue;
         }
-        if let Ok(parsed) = serde_json::from_str::<serde_json::Value>(line) {
-            if let Some(cwd) = parsed.get("cwd").and_then(|v| v.as_str()) {
-                return Some(cwd.to_string());
-            }
+        if let Ok(parsed) = serde_json::from_str::<serde_json::Value>(line)
+            && let Some(cwd) = parsed.get("cwd").and_then(|v| v.as_str())
+        {
+            return Some(cwd.to_string());
         }
     }
     None
@@ -73,10 +74,11 @@ pub fn derive_project_path(folder_path: &Path) -> Option<String> {
     let entries = fs::read_dir(folder_path).ok()?;
     for entry in entries.flatten() {
         let path = entry.path();
-        if path.is_file() && path.extension().is_some_and(|e| e == "jsonl") {
-            if let Some(cwd) = extract_cwd_from_jsonl(&path) {
-                return Some(resolve_worktree_path(&cwd));
-            }
+        if path.is_file()
+            && path.extension().is_some_and(|e| e == "jsonl")
+            && let Some(cwd) = extract_cwd_from_jsonl(&path)
+        {
+            return Some(resolve_worktree_path(&cwd));
         }
     }
     None
