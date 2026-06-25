@@ -28,6 +28,7 @@ Options:
   -n, --limit <N>        Max results to show [default: 20]
   -j, --json             Output results as JSON
   -p, --project <PATH>   Filter by project path
+      --completions <SHELL>  Generate shell completions (bash, zsh, fish, elvish, powershell)
       --reindex           Force full re-index
       --stats             Show index statistics
   -h, --help             Print help
@@ -70,6 +71,19 @@ Sample output:
      ~/workspace/osp-nova · 2026-05-20 · 45 msgs
      ...redémarrer `nova-scheduler` et `nova-conducto...
      > claude --resume 42520a34-c177-4a4f-9efb-1e326a3145c6
+```
+
+## Shell completions
+
+```bash
+# Bash (add to ~/.bashrc)
+eval "$(claude-search --completions bash)"
+
+# Zsh (add to ~/.zshrc)
+eval "$(claude-search --completions zsh)"
+
+# Fish (add to ~/.config/fish/config.fish)
+claude-search --completions fish | source
 ```
 
 ## How it works

@@ -6,7 +6,8 @@ mod search;
 mod types;
 
 use anyhow::Result;
-use clap::Parser;
+use clap::{CommandFactory, Parser};
+use clap_complete::Shell;
 
 #[derive(Parser)]
 #[command(name = "claude-search", about = "Search Claude Code conversations")]
@@ -37,11 +38,21 @@ struct Cli {
     /// Show index statistics
     #[arg(long)]
     stats: bool,
+
+    /// Generate shell completions
+    #[arg(long, value_name = "SHELL")]
+    completions: Option<Shell>,
 }
 
 #[tokio::main]
 async fn main() -> Result<()> {
     let cli = Cli::parse();
+
+    if let Some(shell) = cli.completions {
+        clap_complete::generate(shell, &mut Cli::command(), "claude-search", &mut std::io::stdout());
+        return Ok(());
+    }
+
     let pool = index::open_db().await?;
 
     if cli.reindex {
